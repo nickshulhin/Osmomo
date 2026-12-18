@@ -80,7 +80,7 @@ Requirements:
 - Android 10 (API 29) or newer
 - DJI Osmo Pocket 3 (tested)
 
-Download the latest unsigned release APK from the [Releases page](https://github.com/nickshulhin/Osmomo/releases/latest) and install it with `adb install <apk-file>` or your preferred sideloading method.
+Download the latest signed release APK from the [Releases page](https://github.com/nickshulhin/Osmomo/releases/latest) and install it with `adb install <apk-file>` or your preferred sideloading method.
 
 ## Build from source
 
@@ -99,17 +99,19 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-Unsigned release APK:
+Release APK (signed when the `RELEASE_KEYSTORE_PATH`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` environment variables are set; otherwise unsigned):
 
 ```sh
 ./gradlew assembleRelease
 ```
 
-Output: `app/build/outputs/apk/release/app-release-unsigned.apk`
+Signed output: `app/build/outputs/apk/release/app-release.apk`
+
+Unsigned output: `app/build/outputs/apk/release/app-release-unsigned.apk`
 
 ## Releases & CI
 
-The [Release APK workflow](.github/workflows/release.yml) builds and publishes an unsigned release APK on pushes to `master` that change app code or build configuration (`app/**`, Gradle build files, Gradle wrapper, and `gradle.properties`). Documentation, screenshot, workflow, and repository-metadata changes do not trigger an APK build or release.
+The [Release APK workflow](.github/workflows/release.yml) builds and publishes a signed release APK on pushes to `master` that change app code or build configuration (`app/**`, Gradle build files, Gradle wrapper, and `gradle.properties`). Documentation, screenshot, workflow, and repository-metadata changes do not trigger an APK build or release.
 
 If the current version tag already exists, the workflow bumps `versionCode` and the patch `versionName` automatically via [`scripts/bump-version.sh`](scripts/bump-version.sh) before building.
 
