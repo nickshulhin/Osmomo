@@ -47,6 +47,12 @@ Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 Release APK (unsigned): `app/build/outputs/apk/release/app-release-unsigned.apk`
 
+## Releases
+
+Every push to `master` builds an unsigned release APK and publishes it as a GitHub release. If the current version has already been released, the workflow bumps the patch version automatically.
+
+Download the latest APK from the [Releases page](https://github.com/nickshulhin/Osmomo/releases/latest).
+
 ## Projects used and references
 
 - [Kaze for DJI](https://github.com/brianmerchant/Kaze-for-DJI) — live preview, Pocket 3 DUML camera/gimbal control, telemetry and settings protocol implementation.

@@ -1,0 +1,104 @@
+name: Release APK
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: release-master
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Bump version if already released
+        id: version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git pull --rebase origin master
+          git fetch --tags --force origin
+
+          version="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)"[[:space:]]*$/\1/p' app/build.gradle | head -n1)"
+
+          if git rev-parse -q --verify "refs/tags/v${version}" > /dev/null; then
+            echo "v${version} is already released; bumping version."
+            ./scripts/bump-version.sh
+            version="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)"[[:space:]]*$/\1/p' app/build.gradle | head -n1)"
+            git add app/build.gradle
+            git commit -m "Bump version to v${version} [skip ci]"
+            git push origin HEAD:master
+          fi
+
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Prepare release APK
+        id: apk
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          mkdir -p release
+          asset_name="Osmomo-v${version}-unsigned.apk"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "release/${asset_name}"
+          echo "name=${asset_name}" >> "$GITHUB_OUTPUT"
+          echo "path=release/${asset_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          asset_name="${{ steps.apk.name }}"
+          asset_path="${{ steps.apk.path }}"
+          tag="v${version}"
+          asset_url="https://github.com/${{ github.repository }}/releases/download/${tag}/${asset_name}"
+
+          cat > release-notes.md <<EOF
+          Automated release built from \`${{ steps.version.outputs.sha }}\`.
+
+          **Download APK:** [${asset_name}](${asset_url})
+          EOF
+
+          gh release create "$tag" "$asset_path" \
+            --target "${{ steps.version.outputs.sha }}" \
+            --title "Osmomo ${tag}" \
+            --notes-file release-notes.md
+
+          {
+            echo "### Released Osmomo ${tag}"
+            echo ""
+            echo "- APK: [${asset_name}](${asset_url})"
+          } >> "$GITHUB_STEP_SUMMARY"
