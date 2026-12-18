@@ -1,0 +1,1 @@
+Save downloaded media under Osmomo folders instead of Osmosis.

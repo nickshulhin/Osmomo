@@ -16,7 +16,7 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 
 /**
- * Downloads camera files into shared media collections (Movies/Pictures/Download → /Osmosis).
+ * Downloads camera files into shared media collections (Movies/Pictures/Download → /Osmomo).
  *
  * Whole files stream to a pending MediaStore item with progress + resume (interrupted items reopen,
  * seek to their current length, and Range-request the remainder). Trimmed jobs instead re-mux a time
@@ -254,10 +254,10 @@ class MediaDownloader(
     // Pictures next to its JPEG); only the MIME is refined per extension so a raw or an audio-backup
     // sidecar is stored as what it actually is. downloadedUri mirrors the collection/folder choice.
     private fun collectionFor(f: CameraFile): Triple<Uri, String, String> = when {
-        f.isVideo -> Triple(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/Osmosis", "video/mp4")
-        f.isImage -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/Osmosis",
+        f.isVideo -> Triple(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MOVIES_RELATIVE_PATH, "video/mp4")
+        f.isImage -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, PICTURES_RELATIVE_PATH,
             if (f.ext == "DNG") "image/x-adobe-dng" else "image/jpeg")
-        else -> Triple(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "Download/Osmosis",
+        else -> Triple(MediaStore.Downloads.EXTERNAL_CONTENT_URI, DOWNLOADS_RELATIVE_PATH,
             if (f.ext == "WAV") "audio/x-wav" else "application/octet-stream")
     }
 
@@ -279,6 +279,11 @@ class MediaDownloader(
     }
 
     companion object {
+        private const val SAVE_FOLDER = "Osmomo"
+        private const val MOVIES_RELATIVE_PATH = "Movies/$SAVE_FOLDER"
+        private const val PICTURES_RELATIVE_PATH = "Pictures/$SAVE_FOLDER"
+        private const val DOWNLOADS_RELATIVE_PATH = "Download/$SAVE_FOLDER"
+
         /**
          * Total attempts allowed per whole-file job, productive or not — a runaway guard, not a budget.
          *
@@ -303,7 +308,7 @@ class MediaDownloader(
         private const val RESUME_BACKOFF_MS = 750L
 
         /**
-         * True if [file] is already fully saved **in its Osmosis folder**. Matched by display name,
+         * True if [file] is already fully saved **in its Osmomo folder**. Matched by display name,
          * relative path and **completed** state (`IS_PENDING=0`) — NOT by exact byte size. A completed
          * row is only ever written after a full transfer, so name + folder is sufficient proof. (An
          * exact-size match false-negatived files whose manifest size disagreed slightly with the stored
@@ -333,9 +338,9 @@ class MediaDownloader(
             }
             // Must agree with createPending's RELATIVE_PATH, or nothing we save is ever found again.
             val relPath = when {
-                file.isVideo -> "Movies/Osmosis"
-                file.isImage -> "Pictures/Osmosis"
-                else -> "Download/Osmosis"
+                file.isVideo -> MOVIES_RELATIVE_PATH
+                file.isImage -> PICTURES_RELATIVE_PATH
+                else -> DOWNLOADS_RELATIVE_PATH
             }
             val proj = arrayOf(MediaStore.MediaColumns._ID)
             val sel = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.IS_PENDING}=0" +
