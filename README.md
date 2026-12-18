@@ -1,8 +1,19 @@
 # Osmomo
 
-Osmomo is a modern, lightweight Android camera app for DJI Osmo cameras, built in Kotlin and Jetpack Compose.
+[![Release APK](https://github.com/nickshulhin/Osmomo/actions/workflows/release.yml/badge.svg?branch=master)](https://github.com/nickshulhin/Osmomo/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/nickshulhin/Osmomo?sort=semver)](https://github.com/nickshulhin/Osmomo/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/nickshulhin/Osmomo)](LICENSE)
+[![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#requirements)
 
-It combines direct live preview and camera/gimbal control with camera media management (browse, preview, download and delete).
+**A lightweight, open-source Android camera companion for DJI Osmo Pocket 3** — with direct live preview, gimbal control, and camera media management.
+
+[Download latest APK](https://github.com/nickshulhin/Osmomo/releases/latest) · [Screenshots](#screenshots) · [Features](#features) · [Build from source](#build-from-source)
+
+## Why Osmomo?
+
+The official **DJI Mimo app is very bloated**. For many Osmo Pocket 3 owners, it is a heavy install with a large feature set and overhead that aren't needed for everyday shooting.
+
+Osmomo takes the opposite approach: a small, focused Kotlin and Jetpack Compose app that connects to the camera over BLE and local Wi-Fi, shows a direct H.264 live preview, provides the camera and gimbal controls you actually use, and lets you browse, preview, download, and delete media from the camera.
 
 ## Screenshots
 
@@ -19,24 +30,54 @@ It combines direct live preview and camera/gimbal control with camera media mana
 
 ## Features
 
+### Connection & live preview
+
 - BLE discovery/pairing and automatic camera Wi-Fi connection
 - Direct H.264 live preview over the camera's local DUML/Wi-Fi datalink
-- Video / Photo mode switch, capture/record, camera flip, zoom slider and video quality selector
+- Picture-in-Picture support
+
+### Camera & gimbal control
+
+- Video / Photo mode switch and capture/record
 - Gimbal joystick control
+- Camera flip, zoom slider, and video quality selector
 - Battery percentage and remaining storage readout
-- Camera media library with thumbnails, image/video preview, download to gallery, and deletion
-- Video preview playback controls (play/pause, seek bar, elapsed/total time)
-- YouTube-style black and red interface with Picture-in-Picture support
+
+### Camera media
+
+- Media library with thumbnails
+- Photo and video preview
+- Video playback controls (play/pause, seek bar, elapsed/total time)
+- Download to gallery and delete from camera
+
+### Interface
+
+- YouTube-style black and red interface built with Jetpack Compose
 
 ## Hardware support
 
 Physically tested with the **DJI Osmo Pocket 3**. Compatibility with other DJI cameras or devices is **not guaranteed**.
 
-If a VPN is active, exclude Osmomo from the VPN or disable the VPN while connecting to the camera's local Wi-Fi access point.
+> **VPN note:** If a VPN is active, exclude Osmomo from the VPN or disable the VPN while connecting to the camera's local Wi-Fi access point.
 
-## Build
+## Download
 
-Requires Android SDK 34+ and JDK 11+ (JDK 21 works).
+Requirements:
+
+- Android 10 (API 29) or newer
+- DJI Osmo Pocket 3 (tested)
+
+Download the latest unsigned release APK from the [Releases page](https://github.com/nickshulhin/Osmomo/releases/latest) and install it with `adb install <apk-file>` or your preferred sideloading method.
+
+## Build from source
+
+### Requirements
+
+- Android SDK 34+
+- JDK 11+ (JDK 21 works)
+- `ANDROID_HOME` pointing to your Android SDK
+
+### Build
 
 ```sh
 export ANDROID_HOME="$HOME/Android/Sdk"
@@ -45,25 +86,33 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-Release APK (unsigned): `app/build/outputs/apk/release/app-release-unsigned.apk`
+Unsigned release APK:
 
-## Releases
+```sh
+./gradlew assembleRelease
+```
 
-Every push to `master` builds an unsigned release APK and publishes it as a GitHub release. If the current version has already been released, the workflow bumps the patch version automatically.
+Output: `app/build/outputs/apk/release/app-release-unsigned.apk`
 
-Download the latest APK from the [Releases page](https://github.com/nickshulhin/Osmomo/releases/latest).
+## Releases & CI
 
-## Projects used and references
+The [Release APK workflow](.github/workflows/release.yml) builds and publishes an unsigned release APK on pushes to `master` that change app code or build configuration (`app/**`, Gradle build files, Gradle wrapper, and `gradle.properties`). Documentation, screenshot, workflow, and repository-metadata changes do not trigger an APK build or release.
+
+If the current version tag already exists, the workflow bumps `versionCode` and the patch `versionName` automatically via [`scripts/bump-version.sh`](scripts/bump-version.sh) before building.
+
+## Credits & references
 
 - [Kaze for DJI](https://github.com/brianmerchant/Kaze-for-DJI) — live preview, Pocket 3 DUML camera/gimbal control, telemetry and settings protocol implementation.
 - [Osmosis](https://github.com/KonradIT/Osmosis) — BLE/Wi-Fi connection flow and camera media management (media sessions, downloads, HTTP API).
 - [dji-remote](https://github.com/dimadesu/dji-remote) — vendored DUML frame/CRC/payload codec code (MIT).
 - [OpenPocketCine protocol notes](https://openpocketcine.app/docs/protocol/commands) — zoom command reference (`0x02/0xB8`, `cam_lens_state` readback).
 
-Third-party licenses are retained in `LICENSE_OSMOSIS.txt` and `LICENSE_DJI_REMOTE.txt`.
+## License
+
+Released under the [MIT License](LICENSE).
+
+Third-party licenses are retained in [`LICENSE_OSMOSIS.txt`](LICENSE_OSMOSIS.txt) and [`LICENSE_DJI_REMOTE.txt`](LICENSE_DJI_REMOTE.txt).
 
 ## Copyright
 
 Copyright (c) 2026 Nick Shulhin
-
-Released under the MIT License (see `LICENSE`).
