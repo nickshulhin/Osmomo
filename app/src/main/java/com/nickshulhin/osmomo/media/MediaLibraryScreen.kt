@@ -9,15 +9,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -43,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -109,7 +114,7 @@ fun MediaLibraryScreen(
     BackHandler(enabled = previewFile != null) { previewPath = null }
     BackHandler(enabled = pendingDelete != null) { pendingDelete = null }
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.navigationBars)) {
         Column(Modifier.fillMaxSize()) {
             // Header
             Row(
@@ -404,38 +409,81 @@ private fun MediaPreviewOverlay(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
+            // Preview surface area
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (file.isVideo) {
                     val url = remember(file.path) { videoUrl(file) }
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                videoView = this
-                                setOnErrorListener { _, _, _ ->
-                                    videoError = true
-                                    videoPreparing = false
-                                    videoPlaying = false
-                                    true
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val videoAspect = 16f / 9f
+                        val boundsAspect = maxWidth.value / maxHeight.value.coerceAtLeast(1f)
+                        val videoHeight = if (boundsAspect > videoAspect) maxHeight else maxWidth / videoAspect
+                        val videoWidth = if (boundsAspect > videoAspect) maxHeight * videoAspect else maxWidth
+                        Box(Modifier.size(videoWidth, videoHeight)) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        videoView = this
+                                        setOnErrorListener { _, _, _ ->
+                                            videoError = true
+                                            videoPreparing = false
+                                            videoPlaying = false
+                                            true
+                                        }
+                                        setVideoPath(url)
+                                        setOnPreparedListener {
+                                            it.isLooping = false
+                                            videoPreparing = false
+                                            videoPlaying = true
+                                            start()
+                                        }
+                                        setOnCompletionListener {
+                                            videoPlaying = false
+                                            videoPositionMs = 0L
+                                            sliderPosition = 0f
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            when {
+                                videoError -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    PreviewLoadingPill("Video preview unavailable — download it to view", showSpinner = false)
                                 }
-                                setVideoPath(url)
-                                setOnPreparedListener {
-                                    it.isLooping = false
-                                    videoPreparing = false
-                                    videoPlaying = true
-                                    start()
+                                videoPreparing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    PreviewLoadingPill("Loading video…")
                                 }
-                                setOnCompletionListener {
-                                    videoPlaying = false
-                                    videoPositionMs = 0L
-                                    sliderPosition = 0f
-                                }
+                                else -> VideoPlaybackOverlay(
+                                    playing = videoPlaying,
+                                    positionMs = videoPositionMs,
+                                    durationMs = videoDurationMs,
+                                    sliderPosition = sliderPosition,
+                                    onTogglePlay = {
+                                        val vv = videoView ?: return@VideoPlaybackOverlay
+                                        if (vv.isPlaying) {
+                                            vv.pause()
+                                            videoPlaying = false
+                                        } else {
+                                            if (videoDurationMs > 0 && videoPositionMs >= videoDurationMs - 100) {
+                                                vv.seekTo(0)
+                                            }
+                                            vv.start()
+                                            videoPlaying = true
+                                        }
+                                    },
+                                    onSeekChange = { value ->
+                                        seeking = true
+                                        sliderPosition = value
+                                        videoPositionMs = value.toLong()
+                                    },
+                                    onSeekFinished = {
+                                        videoView?.seekTo(sliderPosition.toInt())
+                                        seeking = false
+                                    },
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                    )
-                    when {
-                        videoError -> Text("Video preview unavailable — download it to view", color = MediaColors.Danger, fontSize = 12.sp)
-                        videoPreparing -> PreviewLoadingPill("Loading video…")
+                        }
                     }
                 } else if (file.isImage) {
                     var bitmap by remember(file.path) { mutableStateOf<Bitmap?>(null) }
@@ -454,89 +502,42 @@ private fun MediaPreviewOverlay(
                     } else if (!done) {
                         PreviewLoadingPill("Loading photo…")
                     } else {
-                        Text("Image preview unavailable", color = MediaColors.Danger, fontSize = 12.sp)
+                        PreviewLoadingPill("Image preview unavailable", showSpinner = false)
                     }
                 } else {
                     Text("No preview for ${file.ext}", color = MediaColors.Secondary, fontSize = 12.sp)
                 }
             }
 
+            // Clean, spacious file details + actions panel
             Column(
-                Modifier.fillMaxWidth().background(MediaColors.Surface).padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                Modifier.fillMaxWidth().background(MediaColors.Surface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MediaTypeBadge(file)
-                    Column(Modifier.weight(1f)) {
-                        Text(file.name, color = MediaColors.Primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(
-                                mediaMeta(file).takeIf { it.isNotBlank() },
-                                file.resolution,
-                                file.dateTaken.takeIf { it.isNotBlank() },
-                            ).joinToString(" · "),
-                            color = MediaColors.Secondary,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                        )
-                    }
-                    MediaButton("Download", enabled = !downloading) { onDownload() }
-                    if (file.deletable) MediaButton("Delete", danger = true, enabled = !downloading) { onDelete() }
-                    MediaButton("Close", onClick = onClose)
+                    Text(
+                        file.name,
+                        color = MediaColors.Primary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-
-                if (file.isVideo && !videoError && !videoPreparing) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(MediaColors.Accent)
-                                .clickable {
-                                    val vv = videoView ?: return@clickable
-                                    if (vv.isPlaying) {
-                                        vv.pause()
-                                        videoPlaying = false
-                                    } else {
-                                        if (videoDurationMs > 0 && videoPositionMs >= videoDurationMs - 100) {
-                                            vv.seekTo(0)
-                                        }
-                                        vv.start()
-                                        videoPlaying = true
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(if (videoPlaying) "⏸" else "▶", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Text(formatTime(videoPositionMs), color = MediaColors.Secondary, fontSize = 10.sp)
-                        Slider(
-                            value = sliderPosition.coerceIn(0f, videoDurationMs.coerceAtLeast(1L).toFloat()),
-                            onValueChange = { value ->
-                                seeking = true
-                                sliderPosition = value
-                                videoPositionMs = value.toLong()
-                            },
-                            onValueChangeFinished = {
-                                videoView?.seekTo(sliderPosition.toInt())
-                                seeking = false
-                            },
-                            valueRange = 0f..videoDurationMs.coerceAtLeast(1L).toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = MediaColors.Accent,
-                                activeTrackColor = MediaColors.Accent,
-                                inactiveTrackColor = MediaColors.Border,
-                            ),
-                            modifier = Modifier.weight(1f).height(30.dp),
-                        )
-                        Text(formatTime(videoDurationMs), color = MediaColors.Secondary, fontSize = 10.sp)
-                    }
+                val details = listOfNotNull(
+                    mediaMeta(file).takeIf { it.isNotBlank() },
+                    file.resolution,
+                    file.dateTaken.takeIf { it.isNotBlank() },
+                ).joinToString("  ·  ")
+                if (details.isNotBlank()) {
+                    Text(details, color = MediaColors.Secondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-
                 if (downloading) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(downloadMessage.ifBlank { "Downloading…" }, color = MediaColors.Secondary, fontSize = 10.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(downloadMessage.ifBlank { "Downloading…" }, color = MediaColors.Secondary, fontSize = 11.sp)
                         if (downloadProgress != null) {
                             LinearProgressIndicator(
                                 progress = { downloadProgress },
@@ -553,9 +554,15 @@ private fun MediaPreviewOverlay(
                         }
                     }
                 }
-                Text(file.path, color = MediaColors.Secondary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!file.deletable) {
-                    Text("This file has no delete handle exposed by the camera", color = MediaColors.Secondary.copy(alpha = 0.7f), fontSize = 9.sp)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MediaButton("Download", enabled = !downloading, primary = true) { onDownload() }
+                    if (file.deletable) MediaButton("Delete", enabled = !downloading, danger = true) { onDelete() }
+                    Spacer(Modifier.weight(1f))
+                    MediaButton("Close", onClick = onClose)
                 }
             }
         }
@@ -563,14 +570,55 @@ private fun MediaPreviewOverlay(
 }
 
 @Composable
-private fun PreviewLoadingPill(label: String) {
+private fun VideoPlaybackOverlay(
+    playing: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    sliderPosition: Float,
+    onTogglePlay: () -> Unit,
+    onSeekChange: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 16.dp, vertical = 11.dp),
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
+            .padding(start = 10.dp, end = 10.dp, top = 28.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(MediaColors.Accent).clickable(onClick = onTogglePlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (playing) "⏸" else "▶", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(formatTime(positionMs), color = Color.White, fontSize = 10.sp)
+        Slider(
+            value = sliderPosition.coerceIn(0f, durationMs.coerceAtLeast(1L).toFloat()),
+            onValueChange = onSeekChange,
+            onValueChangeFinished = onSeekFinished,
+            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = MediaColors.Accent,
+                activeTrackColor = MediaColors.Accent,
+                inactiveTrackColor = Color.White.copy(alpha = 0.35f),
+            ),
+            modifier = Modifier.weight(1f).height(28.dp),
+        )
+        Text(formatTime(durationMs), color = Color.White, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun PreviewLoadingPill(label: String, showSpinner: Boolean = true) {
+    Row(
+        Modifier.clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        OsmomoSpinner(size = 22.dp, strokeWidth = 2.5.dp)
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        if (showSpinner) OsmomoSpinner(size = 22.dp, strokeWidth = 2.5.dp)
+        Text(label, color = if (showSpinner) Color.White else MediaColors.Danger, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -601,18 +649,23 @@ private fun MediaButton(
     label: String,
     enabled: Boolean = true,
     danger: Boolean = false,
+    primary: Boolean = false,
     onClick: () -> Unit,
 ) {
     Text(
         label,
-        color = if (!enabled) MediaColors.Primary.copy(alpha = 0.35f) else if (danger) MediaColors.Danger else MediaColors.Primary,
+        color = when {
+            !enabled -> MediaColors.Primary.copy(alpha = 0.35f)
+            danger -> MediaColors.Danger
+            else -> MediaColors.Primary
+        },
         fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(14.dp))
-            .background(MediaColors.Panel)
+            .background(if (primary && enabled) MediaColors.Accent else MediaColors.Panel)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 13.dp, vertical = 8.dp),
     )
 }
 

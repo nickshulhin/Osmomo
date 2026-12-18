@@ -126,12 +126,10 @@ fun KazeCameraScreen(
                         ConnectingOverlay()
                     }
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                        if (state.connected || state.connectionPhase == KazeConnectionPhase.CONNECTING) {
+                        if (state.connected) {
                             TopBar(
                                 state = state,
-                                onConnectionClick = {
-                                    if (state.connected) showConnection = !showConnection else actions.onConnect()
-                                },
+                                onConnectionClick = { showConnection = !showConnection },
                                 onFlip = actions.onSelfieForward,
                                 onOpenMedia = actions.onOpenMediaLibrary,
                                 modifier = Modifier.align(Alignment.TopCenter)
@@ -298,16 +296,7 @@ private fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            if (state.connectionPhase == KazeConnectionPhase.CONNECTING) {
-                OsmomoSpinner(size = 15.dp, strokeWidth = 2.dp)
-            } else {
-                Box(
-                    Modifier.size(8.dp).background(
-                        if (state.connected) KazeChrome.Connected else KazeChrome.Secondary,
-                        CircleShape,
-                    ),
-                )
-            }
+            Box(Modifier.size(8.dp).background(KazeChrome.Connected, CircleShape))
             Text(
                 when {
                     state.connected -> state.connectedCameraDisplayName ?: "Pocket 3"
