@@ -1,0 +1,25 @@
+Osmomo is a lightweight, open-source Android camera companion for the DJI Osmo Pocket 3.
+
+The official DJI Mimo app is very bloated. Osmomo takes a focused approach: connect to the camera over Bluetooth LE and local Wi-Fi, get a direct H.264 live preview, control the gimbal and capture settings, and manage media on the camera without unnecessary overhead.
+
+Osmomo does not rely on third-party services or Google Play services, so it works on de-Googled Android devices and phones without Google. It has no ads, tracking, or accounts.
+
+Features:
+- BLE discovery/pairing and automatic camera Wi-Fi connection
+- Direct H.264 live preview over the camera's local DUML/Wi-Fi datalink
+- Picture-in-Picture support
+- Video and Photo modes with capture/record controls
+- Gimbal joystick control
+- Camera flip, zoom slider, and video quality selector
+- Battery percentage and remaining storage readout
+- Camera media library with thumbnails and photo/video preview
+- Video playback controls (play/pause, seek bar, elapsed/total time)
+- Download media to the gallery and delete files from the camera
+- YouTube-style black and red interface built with Kotlin and Jetpack Compose
+
+Hardware support:
+Physically tested with the DJI Osmo Pocket 3. Compatibility with other DJI cameras or devices is not guaranteed.
+
+If a VPN is active, exclude Osmomo from the VPN or disable the VPN while connecting to the camera's local Wi-Fi access point.
+
+Osmomo is released under the MIT License. Source code: https://github.com/nickshulhin/Osmomo
