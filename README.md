@@ -1,19 +1,32 @@
-# Osmomo
+<p align="center">
+  <img src="docs/icon.png" width="112" alt="Osmomo app icon">
+</p>
 
-[![Release APK](https://github.com/nickshulhin/Osmomo/actions/workflows/release.yml/badge.svg?branch=master)](https://github.com/nickshulhin/Osmomo/actions/workflows/release.yml)
-[![Latest release](https://img.shields.io/github/v/release/nickshulhin/Osmomo?sort=semver)](https://github.com/nickshulhin/Osmomo/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/nickshulhin/Osmomo)](LICENSE)
-[![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#requirements)
+<h1 align="center">Osmomo</h1>
 
-**A lightweight, open-source Android camera companion for DJI Osmo Pocket 3** — with direct live preview, gimbal control, and camera media management.
+<p align="center">
+  <a href="https://github.com/nickshulhin/Osmomo/actions/workflows/release.yml"><img src="https://github.com/nickshulhin/Osmomo/actions/workflows/release.yml/badge.svg?branch=master" alt="Release APK"></a>
+  <a href="https://github.com/nickshulhin/Osmomo/releases/latest"><img src="https://img.shields.io/github/v/release/nickshulhin/Osmomo?sort=semver" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/nickshulhin/Osmomo" alt="License: MIT"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white" alt="Android 10+"></a>
+</p>
 
-[Download latest APK](https://github.com/nickshulhin/Osmomo/releases/latest) · [Screenshots](#screenshots) · [Features](#features) · [Build from source](#build-from-source)
+<p align="center">
+  <strong>A lightweight, open-source Android camera companion for DJI Osmo Pocket 3</strong><br>
+  Direct live preview, gimbal control, and camera media management.
+</p>
+
+<p align="center">
+  <a href="https://github.com/nickshulhin/Osmomo/releases/latest">Download latest APK</a> · <a href="#screenshots">Screenshots</a> · <a href="#features">Features</a> · <a href="#build-from-source">Build from source</a>
+</p>
 
 ## Why Osmomo?
 
 The official **DJI Mimo app is very bloated**. For many Osmo Pocket 3 owners, it is a heavy install with a large feature set and overhead that aren't needed for everyday shooting.
 
 Osmomo takes the opposite approach: a small, focused Kotlin and Jetpack Compose app that connects to the camera over BLE and local Wi-Fi, shows a direct H.264 live preview, provides the camera and gimbal controls you actually use, and lets you browse, preview, download, and delete media from the camera.
+
+Unlike DJI Mimo, Osmomo has **no reliance on third-party services or Google Play services**, so it works on de-Googled Android devices and phones without Google.
 
 ## Screenshots
 
