@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- YouTube-style red ring with a white play/camera lens mark -->
+    <path
+        android:fillColor="#FF0000"
+        android:pathData="M54,26 A28,28 0 1,1 53.9,26 Z" />
+    <path
+        android:fillColor="#0F0F0F"
+        android:pathData="M54,36 A18,18 0 1,1 53.9,36 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M47,43 L65,54 L47,65 Z" />
+</vector>
