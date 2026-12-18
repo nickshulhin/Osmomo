@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.nickshulhin.osmomo.JoystickView
+import com.nickshulhin.osmomo.ui.AboutIconButton
+import com.nickshulhin.osmomo.ui.OsmomoAboutDialog
 import com.nickshulhin.osmomo.ui.OsmomoSpinner
 import com.nickshulhin.osmomo.Pocket3CameraPolicy
 import com.nickshulhin.osmomo.Pocket3CameraShootingMode
@@ -90,8 +92,10 @@ fun KazeCameraScreen(
 ) {
     var showConnection by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showQuality) { showQuality = false }
+    BackHandler(enabled = showAbout) { showAbout = false }
 
     MaterialTheme(colorScheme = kazeDarkColorScheme) {
         CompositionLocalProvider(LocalContentColor provides KazeChrome.Primary) {
@@ -120,7 +124,7 @@ fun KazeCameraScreen(
 
                 if (!isPictureInPictureMode) {
                     if (!state.connected && state.connectionPhase != KazeConnectionPhase.CONNECTING) {
-                        DisconnectedOverlay(state, actions)
+                        DisconnectedOverlay(state, actions, onAbout = { showAbout = true })
                     }
                     if (!state.connected && state.connectionPhase == KazeConnectionPhase.CONNECTING) {
                         ConnectingOverlay()
@@ -132,6 +136,7 @@ fun KazeCameraScreen(
                                 onConnectionClick = { showConnection = !showConnection },
                                 onFlip = actions.onSelfieForward,
                                 onOpenMedia = actions.onOpenMediaLibrary,
+                                onAbout = { showAbout = true },
                                 modifier = Modifier.align(Alignment.TopCenter)
                                     .fillMaxWidth()
                                     .padding(horizontal = if (landscape) 24.dp else 14.dp)
@@ -226,6 +231,9 @@ fun KazeCameraScreen(
                         }
                     }
                 }
+                if (showAbout) {
+                    OsmomoAboutDialog(onDismiss = { showAbout = false })
+                }
             }
         }
     }
@@ -242,9 +250,24 @@ private fun ConnectingOverlay() {
 }
 
 @Composable
-private fun DisconnectedOverlay(state: KazeCameraUiState, actions: KazeCameraActions) {
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun DisconnectedOverlay(
+    state: KazeCameraUiState,
+    actions: KazeCameraActions,
+    onAbout: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(
+            Modifier.align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(14.dp),
+        ) {
+            AboutIconButton(onClick = onAbout)
+        }
+        Column(
+            Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Box(
                 Modifier.size(58.dp).background(KazeChrome.Surface, CircleShape)
                     .border(1.dp, KazeChrome.Border, CircleShape),
@@ -282,6 +305,7 @@ private fun TopBar(
     onConnectionClick: () -> Unit,
     onFlip: () -> Unit,
     onOpenMedia: () -> Unit,
+    onAbout: () -> Unit,
     modifier: Modifier,
 ) {
     Row(
@@ -314,6 +338,8 @@ private fun TopBar(
         Spacer(Modifier.weight(1f))
 
         if (state.connected) {
+            AboutIconButton(onClick = onAbout)
+            Spacer(Modifier.width(8.dp))
             TopActionButton("⟲", "Flip", enabled = true, accent = false, onClick = onFlip)
             Spacer(Modifier.width(8.dp))
             TopActionButton("▦", "Media", enabled = true, accent = true, onClick = onOpenMedia)

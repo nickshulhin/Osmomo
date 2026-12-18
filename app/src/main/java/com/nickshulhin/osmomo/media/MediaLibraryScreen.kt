@@ -1,12 +1,14 @@
 package com.nickshulhin.osmomo.media
 
 import android.graphics.Bitmap
+import android.media.MediaPlayer
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -39,26 +41,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.nickshulhin.osmomo.osmosis.core.CameraFile
+import com.nickshulhin.osmomo.ui.AboutIconButton
+import com.nickshulhin.osmomo.ui.OsmomoAboutDialog
 import com.nickshulhin.osmomo.ui.OsmomoSpinner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 data class MediaLibraryUiState(
     val loading: Boolean = false,
@@ -104,6 +115,7 @@ fun MediaLibraryScreen(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var previewPath by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<List<CameraFile>?>(null) }
+    var showAbout by remember { mutableStateOf(false) }
 
     val visibleFiles = state.files
     val selectedFiles = remember(state.files, selected) {
@@ -114,7 +126,7 @@ fun MediaLibraryScreen(
     BackHandler(enabled = previewFile != null) { previewPath = null }
     BackHandler(enabled = pendingDelete != null) { pendingDelete = null }
 
-    Box(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.navigationBars)) {
+    Box(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.fillMaxSize()) {
             // Header
             Row(
@@ -132,6 +144,8 @@ fun MediaLibraryScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                AboutIconButton(onClick = { showAbout = true })
+                Spacer(Modifier.width(8.dp))
                 MediaButton("Refresh", enabled = !state.loading && !state.downloading) { actions.onRefresh() }
                 Spacer(Modifier.width(8.dp))
                 MediaButton("Close", onClick = actions.onClose)
@@ -244,17 +258,30 @@ fun MediaLibraryScreen(
 
         // Full-screen preview
         if (previewFile != null) {
-            MediaPreviewOverlay(
-                file = previewFile,
-                downloading = state.downloading,
-                downloadMessage = state.downloadMessage,
-                downloadProgress = state.downloadProgress,
-                loadFullImage = loadFullImage,
-                videoUrl = videoUrl,
-                onClose = { previewPath = null },
-                onDownload = { actions.onDownload(listOf(previewFile)) },
-                onDelete = { pendingDelete = listOf(previewFile) },
-            )
+            val previewIndex = state.files.indexOfFirst { it.path == previewFile.path }
+            key(previewFile.path) {
+                MediaPreviewOverlay(
+                    file = previewFile,
+                    downloading = state.downloading,
+                    downloadMessage = state.downloadMessage,
+                    downloadProgress = state.downloadProgress,
+                    loadFullImage = loadFullImage,
+                    videoUrl = videoUrl,
+                    onClose = { previewPath = null },
+                    onDownload = { actions.onDownload(listOf(previewFile)) },
+                    onDelete = { pendingDelete = listOf(previewFile) },
+                    onPrevious = if (previewIndex > 0) {
+                        { previewPath = state.files[previewIndex - 1].path }
+                    } else null,
+                    onNext = if (previewIndex >= 0 && previewIndex < state.files.lastIndex) {
+                        { previewPath = state.files[previewIndex + 1].path }
+                    } else null,
+                )
+            }
+        }
+
+        if (showAbout) {
+            OsmomoAboutDialog(onDismiss = { showAbout = false })
         }
 
         // Delete confirmation
@@ -377,6 +404,8 @@ private fun MediaPreviewOverlay(
     onClose: () -> Unit,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
 ) {
     var videoView by remember(file.path) { mutableStateOf<VideoView?>(null) }
     var videoPreparing by remember(file.path) { mutableStateOf(file.isVideo) }
@@ -386,6 +415,12 @@ private fun MediaPreviewOverlay(
     var videoPositionMs by remember(file.path) { mutableLongStateOf(0L) }
     var sliderPosition by remember(file.path) { mutableFloatStateOf(0f) }
     var seeking by remember(file.path) { mutableStateOf(false) }
+    var videoBuffering by remember(file.path) { mutableStateOf(false) }
+    var seekLoading by remember(file.path) { mutableStateOf(false) }
+    var seekStartedAt by remember(file.path) { mutableLongStateOf(0L) }
+    var swipeDrag by remember(file.path) { mutableFloatStateOf(0f) }
+    val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
+    val scope = rememberCoroutineScope()
 
     DisposableEffect(file.path) {
         onDispose { runCatching { videoView?.stopPlayback() } }
@@ -396,10 +431,16 @@ private fun MediaPreviewOverlay(
             if (file.isVideo && vv != null && !videoPreparing && !videoError) {
                 val duration = runCatching { vv.duration }.getOrDefault(0)
                 if (duration > 0) videoDurationMs = duration.toLong()
+                val position = runCatching { vv.currentPosition }.getOrDefault(0)
                 if (!seeking) {
-                    val position = runCatching { vv.currentPosition }.getOrDefault(0)
                     videoPositionMs = position.toLong()
                     sliderPosition = position.toFloat()
+                }
+                if (seekLoading) {
+                    val elapsed = System.currentTimeMillis() - seekStartedAt
+                    if ((!videoBuffering && elapsed > 350 && abs(position - sliderPosition.toInt()) < 120) || elapsed > 6000) {
+                        seekLoading = false
+                    }
                 }
                 videoPlaying = runCatching { vv.isPlaying }.getOrDefault(videoPlaying)
             }
@@ -410,7 +451,25 @@ private fun MediaPreviewOverlay(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
             // Preview surface area
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .pointerInput(file.path) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipeDrag = 0f },
+                            onDragCancel = { swipeDrag = 0f },
+                            onDragEnd = {
+                                if (swipeDrag <= -swipeThresholdPx) onNext?.invoke()
+                                else if (swipeDrag >= swipeThresholdPx) onPrevious?.invoke()
+                                swipeDrag = 0f
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                swipeDrag += dragAmount
+                                change.consume()
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 if (file.isVideo) {
                     val url = remember(file.path) { videoUrl(file) }
                     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -427,17 +486,33 @@ private fun MediaPreviewOverlay(
                                             videoError = true
                                             videoPreparing = false
                                             videoPlaying = false
+                                            videoBuffering = false
+                                            seekLoading = false
+                                            true
+                                        }
+                                        setOnInfoListener { _, what, _ ->
+                                            when (what) {
+                                                MediaPlayer.MEDIA_INFO_BUFFERING_START -> videoBuffering = true
+                                                MediaPlayer.MEDIA_INFO_BUFFERING_END,
+                                                MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> {
+                                                    videoBuffering = false
+                                                    seekLoading = false
+                                                }
+                                            }
                                             true
                                         }
                                         setVideoPath(url)
                                         setOnPreparedListener {
                                             it.isLooping = false
                                             videoPreparing = false
+                                            videoBuffering = false
                                             videoPlaying = true
                                             start()
                                         }
                                         setOnCompletionListener {
                                             videoPlaying = false
+                                            videoBuffering = false
+                                            seekLoading = false
                                             videoPositionMs = 0L
                                             sliderPosition = 0f
                                         }
@@ -446,14 +521,12 @@ private fun MediaPreviewOverlay(
                                 modifier = Modifier.fillMaxSize(),
                             )
 
-                            when {
-                                videoError -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (videoError) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     PreviewLoadingPill("Video preview unavailable — download it to view", showSpinner = false)
                                 }
-                                videoPreparing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    PreviewLoadingPill("Loading video…")
-                                }
-                                else -> VideoPlaybackOverlay(
+                            } else {
+                                VideoPlaybackOverlay(
                                     playing = videoPlaying,
                                     positionMs = videoPositionMs,
                                     durationMs = videoDurationMs,
@@ -477,11 +550,29 @@ private fun MediaPreviewOverlay(
                                         videoPositionMs = value.toLong()
                                     },
                                     onSeekFinished = {
-                                        videoView?.seekTo(sliderPosition.toInt())
                                         seeking = false
+                                        seekStartedAt = System.currentTimeMillis()
+                                        seekLoading = true
+                                        val target = sliderPosition.toInt()
+                                        // Let Compose render the loading indicator before asking the player to seek.
+                                        scope.launch {
+                                            delay(60)
+                                            videoView?.seekTo(target)
+                                        }
                                     },
                                     modifier = Modifier.align(Alignment.BottomCenter),
                                 )
+                                if (videoPreparing || videoBuffering || seekLoading) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        PreviewLoadingPill(
+                                            when {
+                                                videoPreparing -> "Loading video…"
+                                                seekLoading -> "Seeking…"
+                                                else -> "Buffering…"
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -588,10 +679,13 @@ private fun VideoPlaybackOverlay(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape).background(MediaColors.Accent).clickable(onClick = onTogglePlay),
+            Modifier.size(38.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .clickable(onClick = onTogglePlay),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (playing) "⏸" else "▶", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            PlayPauseIcon(playing = playing, modifier = Modifier.size(18.dp))
         }
         Text(formatTime(positionMs), color = Color.White, fontSize = 10.sp)
         Slider(
@@ -607,6 +701,37 @@ private fun VideoPlaybackOverlay(
             modifier = Modifier.weight(1f).height(28.dp),
         )
         Text(formatTime(durationMs), color = Color.White, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        if (playing) {
+            val barWidth = size.width * 0.28f
+            val barHeight = size.height * 0.86f
+            val top = (size.height - barHeight) / 2f
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(0f, top),
+                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth * 0.18f),
+            )
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(size.width - barWidth, top),
+                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth * 0.18f),
+            )
+        } else {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.18f, size.height * 0.08f)
+                lineTo(size.width * 0.92f, size.height * 0.5f)
+                lineTo(size.width * 0.18f, size.height * 0.92f)
+                close()
+            }
+            drawPath(path, Color.White)
+        }
     }
 }
 
