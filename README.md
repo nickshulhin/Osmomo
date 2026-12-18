@@ -4,6 +4,19 @@ Osmomo is a modern, lightweight Android camera app for DJI Osmo cameras, built i
 
 It combines direct live preview and camera/gimbal control with camera media management (browse, preview, download and delete).
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/live-control.jpg" width="280" alt="Live camera control and preview"><br><sub>Live preview, gimbal and capture controls</sub></td>
+    <td align="center"><img src="docs/screenshots/media-library.jpg" width="280" alt="Camera media library"><br><sub>Camera media library</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/photo-preview.jpg" width="280" alt="Photo preview"><br><sub>Photo preview</sub></td>
+    <td align="center"><img src="docs/screenshots/video-preview.jpg" width="280" alt="Video preview and playback"><br><sub>Video preview with playback controls</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 - BLE discovery/pairing and automatic camera Wi-Fi connection
